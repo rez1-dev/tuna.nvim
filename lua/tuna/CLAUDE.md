@@ -71,13 +71,18 @@ check.
   actions: testcases are added, edited and deleted on the runner UI, where they are seen, and
   most come from downloads.
   `pin` is `b` ("bookmark"), `p` being the previous problem, and `find` is global `f`, as
-  `go to`'s keys are, wanted before any solution is open.
+  `go to`'s keys are, wanted before any solution is open. `library` is global `l` too: it
+  opens to read in a buffer with no language, which has no filetype to map it on. `false`
+  drops an action's preset key from either table (`expand_preset` reads both), since which
+  table the preset puts a key in is its own business and moves, as `library`'s did.
 - The runner UI's panes are no solution buffers, so the `FileType` autocmd never maps them,
   and a missing key falls through to the pane's own (`<leader>ts` reaching `t`, which
   generates a testcase). `show_ui` calls `map_pane` on each pane buffer with the `mappings`
   the last `setup()` resolved, before binding its own keys, so a board key wins a clash, and
   only for a solution whose filetype has them, as its own buffer would. `library` is left off
-  (`NOT_ON_PANES`): it inserts at the cursor, which there is in a testcase. Its key says so
-  rather than going unmapped, which would replay it as the board's letters (`t` generating).
+  (`NOT_ON_PANES`): it inserts at the cursor, which there is in a testcase. Its key says so on
+  every pane (`pane_refused`), each of its keys in `mappings` and `global` alike: a solution
+  key left unmapped would be replayed as the board's letters (`t` generating), and a global
+  one would reach the library.
 - **`health.lua`**: read-only checks for Neovim version, setup, the executables named by
   compile/run commands, Competitive Companion, submit providers and optional plugins.

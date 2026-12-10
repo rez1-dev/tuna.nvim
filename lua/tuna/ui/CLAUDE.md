@@ -62,9 +62,14 @@ specific Vim error about a buffer the user never opened.
   no language. Markdown (`TREESITTER`) is the exception: `fill_preview` starts treesitter on the
   pane where the parser is (Neovim ships it), once per buffer, as its injections colour each
   fenced block in its own language, which the syntax file does only for
-  `g:markdown_fenced_languages`, a user's global. Nothing stops it, so a pane shows Markdown for
-  its whole life, or never: code given later to a pane that once showed Markdown would keep
-  Markdown's colours. Content of another kind gets a pane of its own (`alone`, below).
+  `g:markdown_fenced_languages`, a user's global. The pane is not parsed ahead of the
+  highlighter: its parse runs in the draw, in 3 ms slices, and a note parses in one once the
+  languages are loaded, so it is coloured from the first frame. It shows plain only while a
+  block's language loads its parser and compiles its queries, once a session (half a second
+  for C++), and parsing ahead then would hold the menu up by as much. Nothing stops it, so a
+  pane shows Markdown for its whole life, or never: code given later to a pane that once showed
+  Markdown would keep Markdown's colours. Content of another kind gets a pane of its own
+  (`alone`, below).
 - **Virtual text lies over what is under it** (`hl_mode = "combine"`), wherever tuna draws it
   (a blank pane's note, `note_when_empty`; the form's label; the diff's cell; the library's
   number): its own colour on the line's, so a cursorline runs beneath it, where the default would

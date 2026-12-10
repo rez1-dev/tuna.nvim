@@ -93,9 +93,6 @@ M.preset = {
         next_problem = "n",
         prev_problem = "p",
         pin = "b", -- b for "bookmark": `p` is the previous problem
-        -- The library inserts into the file you are in, so it is buffer-local like the
-        -- rest of the editing actions.
-        library = "l",
         download_testcases = "dt",
         go_judge = "gj", -- needs a problem to open, unlike the global `gp` and `gc`
     },
@@ -111,6 +108,9 @@ M.preset = {
         go_problem = "gp",
         go_contest = "gc",
         find = "f",
+        -- The library inserts into the file you are in, and opens to read in a buffer with no
+        -- language (the empty one Neovim starts in), so it is wanted everywhere.
+        library = "l",
     },
 }
 
@@ -133,15 +133,19 @@ M.preset_labels = {
 
 ---Expand `M.preset` against a prefix, with the user's own tables layered on top so a
 ---single key can be moved (or dropped, by mapping it to `false`) without giving up
----the preset.
+---the preset. `false` drops an action's preset key written in either table: which of the two
+---the preset puts a key in is its own business, and may change.
 ---@param prefix string e.g. "<leader>t"
 ---@param scope "buffer"|"global"
----@param user table<string, string|string[]|false>
+---@param user table<string, string|string[]|false> the user's table of this scope
+---@param other table<string, string|string[]|false> the user's table of the other scope
 ---@return table<string, string|string[]> mapping, table<string, string> labels
-local function expand_preset(prefix, scope, user)
+local function expand_preset(prefix, scope, user, other)
     local out, groups = {}, {}
     for action, suffix in pairs(M.preset[scope]) do
-        out[action] = prefix .. suffix
+        if other[action] ~= false then
+            out[action] = prefix .. suffix
+        end
         -- A two-character suffix is a group plus a key within it (`dp`, `gc`);
         -- a one-character one sits directly under the prefix and has no group.
         if #suffix > 1 then
@@ -244,28 +248,39 @@ local applied_global = {}
 local pane_maps, pane_labels, pane_fts = {}, {}, {}
 
 -- Solution actions a pane goes without: `library` inserts at the cursor, which on a pane
--- is in a testcase, not the solution. Its key still answers there, saying so, as a key left
--- unmapped would be replayed as the board's own letters.
+-- is in a testcase, not the solution. Its key still answers there, saying so, whether it is
+-- a solution map or a global one: a solution key left unmapped would be replayed as the
+-- board's own letters, and a global one would reach the library.
 local NOT_ON_PANES = { library = true }
 
+---The keys of the `NOT_ON_PANES` actions, from `mappings` and `global` alike, by action.
+---@type table<string, string|string[]>
+local pane_refused = {}
+
 ---Set the solution maps on a runner UI pane buffer, when the solution it shows has them,
----by its filetype. `:Tuna` resolves a pane to that solution, so they act on it. The UI
----binds its own keys after this, so one of its keys wins over a solution map on the same key.
+---by its filetype, and the keys of what a pane refuses on every pane. `:Tuna` resolves a
+---pane to that solution, so the maps act on it. The UI binds its own keys after this, so one
+---of its keys wins over a solution map on the same key.
 ---@param bufnr integer the pane's buffer
 ---@param solution integer the solution's buffer
 function M.map_pane(bufnr, solution)
-    if not (vim.api.nvim_buf_is_valid(solution) and pane_fts[vim.bo[solution].filetype]) then
+    if not vim.api.nvim_buf_is_valid(solution) then
+        return
+    end
+    for action, lhs in pairs(pane_refused) do
+        local name = action:gsub("_", " ")
+        for _, key in ipairs(keys_of(lhs)) do
+            vim.keymap.set("n", key, function()
+                require("tuna.utils").notify(("%s works from the solution, not the runner UI."):format(name), "WARN")
+            end, { buffer = bufnr, silent = true, desc = name .. " (from the solution)" })
+        end
+    end
+    if not pane_fts[vim.bo[solution].filetype] then
         return
     end
     local maps = {}
     for action, lhs in pairs(pane_maps) do
-        if NOT_ON_PANES[action] then
-            for _, key in ipairs(keys_of(lhs)) do
-                vim.keymap.set("n", key, function()
-                    require("tuna.utils").notify(("%s works from the solution, not the runner UI."):format(action:gsub("_", " ")), "WARN")
-                end, { buffer = bufnr, silent = true, desc = (pane_labels[action] or action:gsub("_", " ")) .. " (from the solution)" })
-            end
-        else
+        if not NOT_ON_PANES[action] then
             maps[action] = lhs
         end
     end
@@ -281,7 +296,7 @@ function M.setup()
         pcall(vim.keymap.del, "n", lhs)
     end
     applied_global = {}
-    pane_maps, pane_labels, pane_fts = {}, {}, {}
+    pane_maps, pane_labels, pane_fts, pane_refused = {}, {}, {}, {}
     -- Cleared even when nothing will be re-registered: a config that dropped its
     -- `mappings` should stop mapping new solution buffers.
     local ft_group = vim.api.nvim_create_augroup("TunaKeymaps", { clear = true })
@@ -298,11 +313,21 @@ function M.setup()
     -- `preset = "<leader>t"` fills both tables with the ready-made set; whatever the
     -- user wrote stays on top of it.
     if type(km.preset) == "string" then
-        mappings, mlabels = expand_preset(km.preset, "buffer", mappings)
-        global, glabels = expand_preset(km.preset, "global", global)
+        local user_mappings, user_global = mappings, global
+        mappings, mlabels = expand_preset(km.preset, "buffer", user_mappings, user_global)
+        global, glabels = expand_preset(km.preset, "global", user_global, user_mappings)
     end
     if vim.tbl_isempty(mappings) and vim.tbl_isempty(global) then
         return
+    end
+    for action in pairs(NOT_ON_PANES) do
+        local keys = {}
+        for _, tbl in ipairs({ global, mappings }) do
+            if tbl[action] then
+                vim.list_extend(keys, keys_of(tbl[action]))
+            end
+        end
+        pane_refused[action] = #keys > 0 and keys or nil
     end
 
     -- Always-available maps: set immediately.

@@ -259,10 +259,10 @@ do
             return all[i].name
         end, library._test.rank(all, query))
     end
-    t.eq("notes are listed with the snippets, a note in another language left out", found(""), {
+    t.eq("notes are listed after the snippets, a note in another language left out", found(""), {
+        "dsu",
         "cc",
         "comparators",
-        "dsu",
         "log2",
         "loose",
         "scratch.md",
@@ -439,6 +439,51 @@ do
     t.eq("a name match ranks above a code match", found("dsu"), { "dsu", "bexp.cpp" })
     t.eq("notes are matched after names and before code", found("range query"), { "fenwick", "Fenwick 2D" })
     t.eq("nothing found is an empty list", found("zzz"), {})
+end
+
+-- A file matches last: a path's letters fall where nearly anything typed would, here the
+-- initials of shortest_paths/floyd.
+do
+    local lib = t.tempdir()
+    vim.fn.mkdir(lib .. "/number_theory/primes", "p")
+    vim.fn.mkdir(lib .. "/graphs/shortest_paths", "p")
+    t.write(lib .. "/number_theory/primes", "smallest_prime_factor.cpp", "// TUNALIB: smallest prime factor start\nint spf[10];\n// TUNALIB: smallest prime factor end\n")
+    t.write(lib .. "/number_theory/primes", "sieve.cpp", "// TUNALIB: sieve start\n// Fills the spf table\nint p[10];\n// TUNALIB: sieve end\n")
+    t.write(lib .. "/graphs/shortest_paths", "floyd_warshall.cpp", "// TUNALIB: floyd warshall start\nint d[10][10];\n// TUNALIB: floyd warshall end\n")
+    local lcfg = vim.tbl_deep_extend("force", require("tuna.config").current_setup, { library = { path = lib } })
+    local all = library._test.catalogue(lcfg, "cpp")
+    local found = vim.tbl_map(function(i)
+        return all[i].name
+    end, library._test.rank(all, "spf"))
+    t.eq("a name match ranks first, then a notes match, and a file match last", found, { "smallest prime factor", "sieve", "floyd warshall" })
+end
+
+-- A buffer with no extension is shown every language the config compiles or runs, each
+-- coloured as its own, to read only: `<CR>` picks nothing, so nothing is inserted.
+do
+    local lib = t.tempdir()
+    t.write(lib, "dsu.cpp", "// TUNALIB: dsu start\nint parent[10];\n// TUNALIB: dsu end\n")
+    t.write(lib, "sieve.py", "primes = []\n")
+    t.write(lib, "1.txt", "3\n1 2 3\n")
+    require("tuna").setup({ library = { path = lib } })
+    vim.cmd("enew!")
+    local real_menu, got = widgets.menu, nil
+    widgets.menu = function(items, title, _, _, _, preview, opts)
+        got = {
+            items = items,
+            title = title,
+            colours = { preview.content(1)[3].filetype, preview.content(2)[3].filetype },
+            picked = opts.choose(1, nil, nil),
+        }
+    end
+    library.open()
+    widgets.menu = real_menu
+    t.eq("an empty buffer opens every language of the library read only, each coloured as its own", got and {
+        got.items,
+        got.title,
+        got.colours,
+        got.picked,
+    }, { { "dsu", "sieve.py" }, "library, read only", { "cpp", "python" } })
 end
 
 -- The picker reads every file once: a file with an unclosed guard warns once, however

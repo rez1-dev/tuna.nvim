@@ -351,7 +351,7 @@ From a line starting with `Complexity:` to their end, they are treated as the sn
 Any other line inside a snippet holding the mark is a directive.
 `// TUNALIB: needs <name>` names another snippet this one uses, one per line, and is shown after the notes.
 tuna passes over the directives it does not know, so a tool of your own reading the library can have its own.
-Typing narrows the list: name and file name matches show up first, then the snippets whose notes are matched, and then those whose code is.
+Typing narrows the list: name matches show up first, then the snippets whose notes are matched, then those whose code is, and then file name matches.
 Beside the list are the snippet's notes, its complexity and its code, each in a pane of its own.
 While you type in the search box, `<Down>` and `<Up>` move the highlight through the list, `<CR>` inserts the highlighted snippet, and the pane keys (`switch_window_keys`) move between the list and the panes beside it.
 Only the code is inserted, re-indented to where the cursor is.
@@ -496,7 +496,6 @@ keymaps = {
 |               | `<leader>ts`                                | submit                              |
 |               | `<leader>tn`, `<leader>tp`                  | next, previous problem              |
 |               | `<leader>tb`                                | pin                                 |
-|               | `<leader>tl`                                | library                             |
 |               | `<leader>tdt`                               | download testcases                  |
 |               | `<leader>tgj`                               | open the problem on its judge       |
 | Everywhere    | `<leader>tm`                                | menu                                |
@@ -504,6 +503,7 @@ keymaps = {
 |               | `<leader>tdp`, `<leader>tdc`, `<leader>tds` | download a problem, a contest, sync |
 |               | `<leader>tgp`, `<leader>tgc`                | back to the last problem, contest   |
 |               | `<leader>tf`                                | find any problem or contest         |
+|               | `<leader>tl`                                | library                             |
 
 The preset groups keys by subject: `d` for downloads and `g` for "go to".
 A key inside a group has a short label that leaves out the group's word (`<leader>tdp` is `problem`), so if you use which-key, name the groups in your config:

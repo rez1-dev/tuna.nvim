@@ -329,8 +329,9 @@ M.defaults = {
     -- `:Tuna lib` — copy a piece of your own algorithm library into the current file.
     -- `path` is where that library lives (a directory, or a list of them); only files
     -- with the current file's extension are offered, so a C++ problem gets the C++
-    -- library. Nothing has to be maintained in a special format: mark the parts worth
-    -- copying, in place, with a pair of comments carrying `marker`:
+    -- library (a buffer with none gets every language, to read only). Nothing has to be
+    -- maintained in a special format: mark the parts worth copying, in place, with a pair
+    -- of comments carrying `marker`:
     --
     --     // TUNALIB: binary exp start
     --     ll bexp(ll n, ll m) { … }
@@ -344,7 +345,7 @@ M.defaults = {
     -- snippet this one uses without holding it, shown after its notes. Markdown files in
     -- the library are notes, one per heading, inserted a code block at a time.
     -- `:Tuna lib` lists every snippet, and every file with no guards whole, and narrows
-    -- the list as you type: names and files first, then notes, then code.
+    -- the list as you type: names first, then notes, then code, then files.
     library = {
         path = false, -- false | "~/cp/snippets" | { dir, dir, … }
         marker = "TUNALIB",

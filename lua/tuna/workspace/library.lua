@@ -32,8 +32,9 @@
 -- piece of its code ("the one with `parent[`"), and the notes, complexity and code under
 -- the cursor are shown beside the list, in panes that can be entered and read like a buffer
 -- before it is inserted. Only files with the current file's extension are listed (a C++ problem
--- gets the C++ library), and a snippet is pasted below the cursor at the indentation a line
--- typed there would get.
+-- gets the C++ library; a buffer with none is shown every language, to read, nothing inserted
+-- into it), and a snippet is pasted below the cursor at the indentation a line typed there
+-- would get.
 
 local utils = require("tuna.utils")
 local config = require("tuna.config")
@@ -56,6 +57,7 @@ local M = {}
 ---@field file string? its file, relative to the library root
 ---@field path string? its file's absolute path
 ---@field whole boolean? a whole file rather than a guarded snippet
+---@field filetype string? its language, by its file's extension, which colours its code
 ---@field version integer? its place among the snippets of its exact name, when there are several
 ---@field body string? its code, lowercased with whitespace removed, for searching
 ---@field said string? its notes, what it needs and its complexity, the same way
@@ -82,16 +84,23 @@ local function roots(cfg)
     return out
 end
 
----Every library file with extension `ext` (or one of a list), as { path, rel, ext } sorted by
----`rel`, in one walk of the library however many extensions are asked for.
+---Every library file with extension `ext` (or one of a list, or one `ext` accepts), as
+---{ path, rel, ext } sorted by `rel`, in one walk of the library however many extensions are
+---asked for.
 ---@param cfg table
----@param ext string|string[]
+---@param ext string|string[]|fun(ext: string): boolean
 ---@return { path: string, rel: string, ext: string }[]
 function M.files(cfg, ext)
     local lib = cfg.library or {}
-    local wanted = {}
-    for _, e in ipairs(type(ext) == "table" and ext or { ext }) do
-        wanted[e] = true
+    local wanted = ext
+    if type(ext) ~= "function" then
+        local set = {}
+        for _, e in ipairs(type(ext) == "table" and ext or { ext }) do
+            set[e] = true
+        end
+        wanted = function(e)
+            return set[e] == true
+        end
     end
     local out = {}
     for _, root in ipairs(roots(cfg)) do
@@ -104,7 +113,7 @@ function M.files(cfg, ext)
             end
             for name, typ in vim.fs.dir(root, { depth = lib.depth, skip = visible }) do
                 local own = name:match("%.([^./]+)$")
-                if typ == "file" and visible(name) and wanted[own] then
+                if typ == "file" and visible(name) and own and wanted(own) then
                     out[#out + 1] = { path = root .. "/" .. name, rel = name, ext = own }
                 end
             end
@@ -536,7 +545,7 @@ local function panes_of(e)
     return {
         { lines = notes_of(e) },
         { lines = e.complexity },
-        { title = title, lines = e.lines },
+        { title = title, lines = e.lines, filetype = e.filetype },
         false,
     }
 end
@@ -590,18 +599,17 @@ local function speaks(e, ext, ft)
     return false
 end
 
----The picker's panes beside the list: the notes, the complexity and the code, coloured as the
----language of `ext`, each following the entry under the cursor. The complexity has a pane of
+---The picker's panes beside the list: the notes, the complexity and the code, coloured as its
+---entry's language, each following the entry under the cursor. The complexity has a pane of
 ---its own, so it is in the same place for every entry and long notes never push it out of
 ---view. The notes and complexity panes are as tall as the longest of theirs in the library,
 ---so they do not jump from entry to entry, and neither is drawn when nothing in the library
 ---has one. A note has a pane of its own, the column's height, shown instead of the three. The
 ---picker's size is `library.width`/`height`, else the runner UI's (`popup_ui`).
----@param ext string extension whose language colours the code
 ---@param all tuna.Snippet[]
 ---@param cfg table
 ---@return table preview
-local function preview_opts(ext, all, cfg)
+local function preview_opts(all, cfg)
     local cols, rows = utils.get_ui_size()
     return {
         beside = {
@@ -611,7 +619,7 @@ local function preview_opts(ext, all, cfg)
         panes = {
             { title = "notes", fit = true, wrap = true },
             { title = "complexity", fit = true, wrap = true, readout = true },
-            { filetype = vim.filetype.match({ filename = "x." .. ext }) or ext, selectable = true },
+            { selectable = true },
             -- A note's pane, over the three: Markdown, wrapped, for the whole picker, so moving
             -- between snippets and notes only hides and shows windows.
             { filetype = "markdown", alone = true, wrap = true, selectable = true },
@@ -632,46 +640,57 @@ local function buffer_ext(bufnr)
     return ext ~= "" and ext or nil
 end
 
----Resolve the config and the buffer's extension, and check the library is configured.
+---Resolve the config, and check the library is configured.
 ---@param bufnr integer
----@return table? cfg, string? ext
+---@return table? cfg
 local function picker_context(bufnr)
     config.load_buffer_config(bufnr)
     local cfg = config.get_buffer_config(bufnr)
-    local ext = buffer_ext(bufnr)
-    if not ext then
-        utils.notify("library: this buffer has no file extension, so no library to match it.", "WARN")
-        return nil
-    end
     if #roots(cfg) == 0 then
         utils.notify("library: set `library.path` to your snippet directory first.", "WARN")
         return nil
     end
-    return cfg, ext
+    return cfg
 end
 
 ---Everything insertable in the library for `ext`, sorted by name: every guarded snippet,
 ---and every file with no guards as a single whole-file entry, so a library that hasn't
 ---been marked up yet can still be picked from. Each entry carries its `body` for the
 ---search, and entries of one exact name their `version`, in file and line order, so a
----snippet keeps its number from one opening to the next.
+---snippet keeps its number from one opening to the next. With no `ext` (a buffer with none)
+---it is every language the config compiles or runs, which leaves out the testcases and data
+---a library keeps beside its code, and every note.
 ---@param cfg table
----@param ext string
+---@param ext string?
 ---@return tuna.Snippet[]
 local function catalogue(cfg, ext)
     local all = {}
-    local ft = vim.filetype.match({ filename = "x." .. ext }) or ext
+    local by_ext = {}
+    local function filetype(e)
+        by_ext[e] = by_ext[e] or vim.filetype.match({ filename = "x." .. e }) or e
+        return by_ext[e]
+    end
+    local accept = { ext, "md" }
+    if not ext then
+        accept = function(e)
+            local ft = filetype(e)
+            return e == "md" or (cfg.compile_command or {})[ft] ~= nil or (cfg.run_command or {})[ft] ~= nil
+        end
+    end
     -- One walk for the source files and the Markdown ones, which are notes whatever the
     -- buffer's language and never read as source, a `.md` buffer's included.
-    for _, f in ipairs(M.files(cfg, { ext, "md" })) do
+    for _, f in ipairs(M.files(cfg, accept)) do
         if f.ext == "md" then
             for _, n in ipairs(notes_of_file(f, cfg)) do
-                if speaks(n, ext, ft) then
+                if not ext or speaks(n, ext, filetype(ext)) then
                     all[#all + 1] = n
                 end
             end
         else
             local snips, lines = snippets_of(f, cfg)
+            for _, sn in ipairs(snips) do
+                sn.filetype = filetype(f.ext)
+            end
             if #snips > 0 then
                 vim.list_extend(all, snips)
             else
@@ -681,6 +700,7 @@ local function catalogue(cfg, ext)
                     path = f.path,
                     first = 1,
                     whole = true,
+                    filetype = filetype(f.ext),
                     notes = {},
                     complexity = {},
                     needs = {},
@@ -753,11 +773,17 @@ local function catalogue(cfg, ext)
 end
 
 ---The entries a search shows, in order, as indices into `all`. Nothing typed shows them
----all. Otherwise the entries whose name and file fuzzy-match come first, best match
----first, the words typed matched in any order; then the entries whose notes contain what
----was typed; then those whose code does. Fuzzy matching stops at the name and file: a
----body is thousands of characters, in which nearly anything typed is scattered somewhere,
----so it would match every entry.
+---all, the snippets before the notes: the picker opens on a snippet, whose code pane is
+---coloured at once, where a note's pane may first need a language's colouring compiled
+---(`lua/tuna/ui/CLAUDE.md`), and shows plain for a moment. Otherwise the entries whose name
+---fuzzy-matches come first, best match first, the words typed matched in any order; then
+---the entries whose notes contain what was typed; then those whose code does; then those
+---whose file fuzzy-matches. A file comes last, as a path matches nearly anything fuzzily: a
+---folder's initials (`shortest_paths`) would lift every file in it over what is said and
+---written in a snippet, and joined to the name, a long path would sink the name it follows,
+---since the matcher charges for every character after the match. Fuzzy matching stops at
+---the name and file: a body is thousands of characters, in which nearly anything typed is
+---scattered somewhere, so it would match every entry.
 ---@param all tuna.Snippet[]
 ---@param query string
 ---@return integer[]
@@ -765,21 +791,29 @@ local function rank(all, query)
     local out = {}
     local needle = query:lower():gsub("%s+", "")
     if needle == "" then
-        for i = 1, #all do
-            out[i] = i
+        for _, notes in ipairs({ false, true }) do
+            for i, e in ipairs(all) do
+                if (e.note == true) == notes then
+                    out[#out + 1] = i
+                end
+            end
         end
         return out
     end
-    local keyed = {}
-    for i, e in ipairs(all) do
-        keyed[i] = { text = e.name .. " " .. e.file, idx = i }
-    end
     local taken = {}
-    for _, k in ipairs(vim.fn.matchfuzzy(keyed, vim.trim(query:lower()), { key = "text" })) do
-        out[#out + 1] = k.idx
-        taken[k.idx] = true
+    local function fuzzy(field)
+        local keyed = {}
+        for i, e in ipairs(all) do
+            if not taken[i] then
+                keyed[#keyed + 1] = { text = e[field], idx = i }
+            end
+        end
+        for _, k in ipairs(vim.fn.matchfuzzy(keyed, vim.trim(query:lower()), { key = "text" })) do
+            out[#out + 1] = k.idx
+            taken[k.idx] = true
+        end
     end
-    for _, field in ipairs({ "said", "body" }) do
+    local function contains(field)
         for i, e in ipairs(all) do
             if not taken[i] and e[field]:find(needle, 1, true) then
                 out[#out + 1] = i
@@ -787,22 +821,30 @@ local function rank(all, query)
             end
         end
     end
+    fuzzy("name")
+    contains("said")
+    contains("body")
+    fuzzy("file")
     return out
 end
 
----`:Tuna lib` — search the library and insert what is picked.
+---`:Tuna lib` — search the library and insert what is picked. A buffer with no extension
+---(the empty one Neovim starts in) has no language to insert into: the whole library, every
+---language, is shown there to read and yank from.
 ---@param bufnr integer? defaults to the current buffer
 function M.open(bufnr)
     bufnr = bufnr or vim.api.nvim_get_current_buf()
     local restore = vim.api.nvim_get_current_win()
-    local cfg, ext = picker_context(bufnr)
-    if not (cfg and ext) then
+    local cfg = picker_context(bufnr)
+    if not cfg then
         return
     end
+    local ext = buffer_ext(bufnr)
+    local read_only = ext == nil
 
     local all = catalogue(cfg, ext)
     if #all == 0 then
-        utils.notify("library: no ." .. ext .. " files in the library.", "WARN")
+        utils.notify(("library: no %s files in the library."):format(ext and ("." .. ext) or "source"), "WARN")
         return
     end
 
@@ -819,20 +861,22 @@ function M.open(bufnr)
 
     require("tuna.ui.widgets").menu(
         items,
-        "library",
+        read_only and "library, read only" or "library",
         function(_, picked)
             M.insert(picked, bufnr)
         end,
         restore,
         nil,
-        preview_opts(ext, all, cfg),
+        preview_opts(all, cfg),
         {
             search = function(query)
                 return rank(all, query)
             end,
             tags = tags,
+            -- Read only, `<CR>` picks nothing and the picker stays open, as it does on a
+            -- note's prose; its code can still be yanked from the code pane.
             choose = function(idx, pane, lnum)
-                return pick(all[idx], pane, lnum)
+                return not read_only and pick(all[idx], pane, lnum) or nil
             end,
         }
     )

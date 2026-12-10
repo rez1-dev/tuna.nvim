@@ -263,12 +263,16 @@ problems and remembering them. The rules that hold everywhere are in the root `C
   holding a pattern character (`MY-LIB`) would otherwise guard nothing. Snippets are regions
   between `library.marker` guard comments in plain
   source files; files without guards are offered whole. Only files with the current buffer's
-  extension are shown, dotfiles and dot-directories left out at every depth, and `library.path`
-  goes through `expand_home`/`normalize_path`. Snippets are inserted below the cursor, dedented
-  and indented as a line typed there would be, by the buffer's own rules (`indentexpr`, else
-  `cindent`, else `lisp`, else the line above's), measured once the snippet is in place, since
-  a C rule reads the line it indents, with the cursor on it, as `indentexpr` expects. Not the
-  cursor line's indentation: a block's opening line, or a blank one inside it, has none. A
+  extension are shown (a buffer with none, the empty one Neovim starts in, has no language to
+  insert into: the picker opens titled read only, `choose` picking nothing, over every language
+  the config compiles or runs, which keeps out the testcases a library holds; each entry
+  carries its `filetype`, which colours the code pane), dotfiles and dot-directories left out
+  at every depth, and `library.path` goes through `expand_home`/`normalize_path`. Snippets are
+  inserted below the cursor, dedented and indented as a line typed there would be, by the
+  buffer's own rules (`indentexpr`, else `cindent`, else `lisp`, else the line above's),
+  measured once the snippet is in place, since a C rule reads the line it indents, with the
+  cursor on it, as `indentexpr` expects. Not the cursor line's indentation: a block's opening
+  line, or a blank one inside it, has none. A
   snippet's **notes** are the lines right under its start guard that begin with the guard's
   own comment leader (what precedes the marker on its line), up to the first that does not, so
   a blank line ends them in any language; from the line starting `Complexity:`
@@ -284,11 +288,15 @@ problems and remembering them. The rules that hold everywhere are in the root `C
   cursor is the wrong place for it. `:Tuna lib` is
   one picker, a `widgets.menu` with a `search` and its panes `beside` (`open`): the `catalogue`
   is read once when it opens, so an unclosed guard warns once, and `rank` orders a search:
-  `matchfuzzy` over `name file` (case-insensitive for a lowercase query, words in any order),
+  `matchfuzzy` over the name (case-insensitive for a lowercase query, words in any order),
   then the entries whose whitespace-free, lowercased notes contain the whitespace-free query,
-  then those whose body does. Fuzzy matching stops at names, because nearly anything typed is
-  scattered somewhere in a body. The list holds names alone, so it stays narrow beside the
-  panes; the code pane's title names the file. Entries of one exact name carry a `version`,
+  then those whose body does, then `matchfuzzy` over the file for the entries left. Files come
+  last because a path matches nearly anything fuzzily (a folder's initials). Fuzzy matching
+  stops at names and files, because nearly anything typed is scattered somewhere in a body. With nothing typed,
+  snippets come before Markdown notes, so the picker opens on a code pane, coloured at once,
+  rather than a note's, which shows plain while a language's treesitter queries compile. The
+  list holds names alone, so it stays narrow beside the panes; the code pane's title names the
+  file. Entries of one exact name carry a `version`,
   in file then line order (`catalogue`), shown as a dimmed `(n)` through `menu`'s `tags`: numbered
   over the whole library, not the rows shown, so `(2)` stays `(2)` while a search narrows the
   list. Beside it, Notes, Complexity and the code: the

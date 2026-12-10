@@ -475,6 +475,12 @@ do
         -- A solution whose filetype has no maps has none on its panes either.
         board_with({ preset = "<leader>t", filetypes = { "python" } })
         t.eq("a pane of a solution whose filetype has no maps has none", rhs("tc", "<leader>tr"), "")
+        t.eq("but the global library key still says it works from the solution", rhs("tc", "<leader>tl"), "callback")
+        r:delete_ui()
+        -- A library key in both tables is refused under both, or the solution one would fall
+        -- through to the board's letters.
+        board_with({ preset = "<leader>t", mappings = { library = "<leader>x" } })
+        t.eq("a library key in both tables is refused on a pane under each", { rhs("tc", "<leader>tl"), rhs("tc", "<leader>x") }, { "callback", "callback" })
         r:delete_ui()
     end)
     vim.notify = quiet

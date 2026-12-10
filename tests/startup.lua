@@ -61,6 +61,14 @@ t.eq("find is on f, everywhere, and nothing is left on the old search key", {
     vim.fn.maparg("<leader>tf", "n", false, true).rhs,
     vim.fn.maparg("<leader>tgs", "n"),
 }, { "<cmd>Tuna find<cr>", "" })
+vim.cmd("enew")
+t.eq("the library is on l everywhere, an empty buffer with no filetype included", vim.fn.maparg("<leader>tl", "n", false, true).rhs, "<cmd>Tuna lib<cr>")
+require("tuna").setup({ keymaps = { preset = "<leader>t", mappings = { library = false } } })
+t.eq("false drops a preset key written in either table, whichever the preset puts it in", {
+    vim.fn.maparg("<leader>tl", "n"),
+    vim.fn.maparg("<leader>tm", "n"),
+}, { "", "<Cmd>Tuna<CR>" })
+require("tuna").setup({ keymaps = { preset = "<leader>t" } })
 
 t.has(":Tuna completes its subcommands", table.concat(vim.fn.getcompletion("Tuna ", "cmdline"), " "), "run")
 
