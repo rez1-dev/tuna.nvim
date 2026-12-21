@@ -312,7 +312,8 @@ A problem is also found by its tags, written in a comment among the first lines 
 // tags: binary search, greedy
 ```
 
-And by its files: a word that is a file's whole name (`main2.cpp`), its name without the extension (`main2`, `gen`) or what it is (`generator`, `bruteforce`, `checker`, `interactor`, `solution`) finds the problems that have one.
+And by its files: a word that is a file's whole name (`main2.cpp`), its name without the extension (`main2`, `gen`), what it is (`generator`, `bruteforce`, `checker`, `interactor`, `solution`) or its extension with the dot (`.py`) finds the problems that have one.
+An extension also finds the contests with a problem written in it.
 
 ## pin
 

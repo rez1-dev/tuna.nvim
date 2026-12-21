@@ -26,7 +26,8 @@ local M = {}
 ---@field files tuna.SearchFile[]? a problem's files: its solutions, then its helpers and the
 ---  headers tagged
 ---@field named table<string, true>? the words naming a problem's files, lowercase: each one's
----  name, its name without the extension and its role (`main2.cpp`, `main2`, `solution`)
+---  name, its name without the extension, its role and its extension (`main2.cpp`, `main2`,
+---  `solution`, `.cpp`); a contest's, the extensions of its problems' files
 ---@field path string what picking a problem opens: a solution, else one of its files; a
 ---  contest's directory
 ---@field group string? a problem's contest, as downloaded
@@ -225,6 +226,7 @@ local function catalogue(found, cfg)
         local k = kinds[base]
         if not k then
             local stem = vim.fn.fnamemodify(base, ":r")
+            local ext = base:match("%.[^.]+$")
             local ft = tools.filetype_of(base)
             local header = tools.is_header(base)
             k = {
@@ -233,8 +235,14 @@ local function catalogue(found, cfg)
                 -- A source tuna runs, rather than a build or a testcase.
                 source = not header and ft ~= "" and (cfg.run_command or {})[ft] ~= nil,
                 stem = stem,
-                -- The words naming it (`named`): its name, its stem and its role.
-                words = { base:lower(), stem:lower(), not header and (roles[stem] or "solution") or nil },
+                -- The words naming it (`named`): its name, its stem, its role and its
+                -- extension with the dot, which no word of a name is (`c` is problem C).
+                words = {
+                    base:lower(),
+                    stem:lower(),
+                    not header and (roles[stem] or "solution") or nil,
+                    ext and ext:lower() or nil,
+                },
             }
             kinds[base] = k
         end
@@ -389,10 +397,17 @@ local function catalogue(found, cfg)
             return { file = m.path }
         end, members)) or nil
         if dir then
-            local opens = members[1]
+            local opens, exts = members[1], {}
             for _, m in ipairs(members) do
                 if (place[m.path] or math.huge) < (place[opens.path] or math.huge) then
                     opens = m
+                end
+                -- The languages its problems are written in: of the words naming a file, the
+                -- extensions are the ones with a dot, no name in a folder starting with one.
+                for word in pairs(m.named or {}) do
+                    if word:byte(1) == 46 then
+                        exts[word] = true
+                    end
                 end
             end
             rows[#rows + 1] = {
@@ -401,6 +416,7 @@ local function catalogue(found, cfg)
                 path = dir,
                 contest = judges.label(group),
                 members = members,
+                named = exts,
                 opens = opens.path,
             }
         end
@@ -419,10 +435,11 @@ end
 ---The rows a search shows, in order, as indices into `rows`: all of them with nothing typed,
 ---else those whose name, contest and tags fuzzy-match the words that name none of their files,
 ---the words in any order. A word names a file when it is the file's name, that name without
----its extension or its role, whole (`main2.cpp`, `gen`, `generator`), never a part of one, as
----`b` would otherwise find every problem with a `brute.cpp`. A word lifts a row when it names
----a file of it or starts a word of its name, its contest or a tag, and rows lifted by more
----words come first: letters scattered over a name match by chance, and `dp` would otherwise
+---the extension, its role or the extension with its dot, whole (`main2.cpp`, `gen`,
+---`generator`, `.py`), never a part of one, as `b` would otherwise find every problem with a
+---`brute.cpp`; an extension finds only the rows with such a file, a contest by its problems'.
+---A word lifts a row when it names a file of it or starts a word of its name, its contest or a
+---tag, and rows lifted by more words come first: letters scattered over a name match by chance, and `dp` would otherwise
 ---rank every name with a d before a p over the problem tagged `interval dp`. Of rows lifted
 ---alike, those lifted more by their own name come first (a contest's is its whole group), so
 ---`tree heist` finds the problem of that name before one tagged `segment tree`, then those
@@ -444,23 +461,39 @@ local function rank(rows, query)
     -- file and goes in the group of the whole query, so a query is one `matchfuzzy` over most
     -- rows and a few small ones, and a row allocates nothing unless a word names a file of it.
     local whole = table.concat(words, " ")
-    local by_rest, rests, left = {}, {}, {}
-    for i, r in ipairs(rows) do
-        local rest
-        if r.named then
-            for w, word in ipairs(words) do
-                if r.named[word] then
-                    rest = rest or vim.list_slice(words, 1, w - 1)
-                elseif rest then
-                    rest[#rest + 1] = word
-                end
+    -- An extension typed (`.py`) only ever names a file: fuzzy-matched, its dot and letters
+    -- would be found in nearly every name (`A. Happy`), so a row with no such file is left out.
+    local exts = vim.tbl_filter(function(word)
+        return word:match("^%.[^.]+$") ~= nil
+    end, words)
+    ---Whether `r` has a file of every extension typed.
+    local function has_exts(r)
+        for _, ext in ipairs(exts) do
+            if not (r.named and r.named[ext]) then
+                return false
             end
         end
-        local key = rest and table.concat(rest, " ") or whole
-        if not by_rest[key] then
-            by_rest[key], rests[#rests + 1], left[key] = {}, key, rest and #rest or #words
+        return true
+    end
+    local by_rest, rests, left = {}, {}, {}
+    for i, r in ipairs(rows) do
+        if has_exts(r) then
+            local rest
+            if r.named then
+                for w, word in ipairs(words) do
+                    if r.named[word] then
+                        rest = rest or vim.list_slice(words, 1, w - 1)
+                    elseif rest then
+                        rest[#rest + 1] = word
+                    end
+                end
+            end
+            local key = rest and table.concat(rest, " ") or whole
+            if not by_rest[key] then
+                by_rest[key], rests[#rests + 1], left[key] = {}, key, rest and #rest or #words
+            end
+            table.insert(by_rest[key], { text = r.text, idx = i })
         end
-        table.insert(by_rest[key], { text = r.text, idx = i })
     end
     local found, hits, owned, spare, fewer, place = {}, {}, {}, {}, {}, {}
     for _, key in ipairs(rests) do

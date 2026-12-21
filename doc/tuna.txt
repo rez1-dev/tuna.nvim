@@ -639,9 +639,10 @@ Every command is a subcommand of `:Tuna` with tab-completion, and a lowercase
             // tags: binary search, greedy
 <
         And by its files: a word that is a file's whole name (`main2.cpp`),
-        its name without the extension (`main2`, `gen`) or what it is
-        (`generator`, `bruteforce`, `checker`, `interactor`, `solution`) finds
-        the problems that have one.
+        its name without the extension (`main2`, `gen`), what it is
+        (`generator`, `bruteforce`, `checker`, `interactor`, `solution`) or
+        its extension with the dot (`.py`) finds the problems that have one.
+        An extension also finds the contests with a problem written in it.
 
                                                                  *tuna-pinned*
 :Tuna pin

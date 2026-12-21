@@ -249,10 +249,15 @@ problems and remembering them. The rules that hold everywhere are in the root `C
     charges for every character after the match, puts `B. Cut by GCD` over `D. GCD`, whose
     tags make its text longer.
   - **A problem is found by its files** (`named`: each one's name, its name without the
-    extension, its role, `solution` for a solution): a word naming one is taken out of what
-    that row fuzzy-matches and lifts it as a tag does. Only a whole word names a file: file
-    names in the fuzzy text, or a prefix, would answer letters typed for a name on every row
-    (each has a `main.cpp`, and `b` starts every `brute.cpp`). Rows are grouped by the words
+    extension, its role, `solution` for a solution, and its extension with the dot, `.py`):
+    a word naming one is taken out of what that row fuzzy-matches and lifts it as a tag does.
+    Only a whole word names a file: file names in the fuzzy text, or a prefix, would answer
+    letters typed for a name on every row (each has a `main.cpp`, and `b` starts every
+    `brute.cpp`), and so would an extension without its dot: `c` is problem C, and every row
+    of a C user's has a `.c`. An extension typed also leaves out every row without such a
+    file, rather than fuzzy-matching there: its dot and letters are scattered over nearly
+    every name (`.py` over `A. Happy`). A contest's `named` holds its problems' extensions,
+    so it is found by a language any of them is written in. Rows are grouped by the words
     left to them, one `matchfuzzy` per group, and ordered by lifts, then the name's two
     tie-breaks above, then fewer words left, then match order. Nearly every row is in the whole query's group,
     so a keystroke costs what it did before files counted: a row allocates nothing unless a

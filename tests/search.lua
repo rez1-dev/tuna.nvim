@@ -417,6 +417,69 @@ t.eq("a word naming a file lifts its problem over names it scatters over", { fou
     { name = "Zeta", group = "Round 9", text = "Zeta Round 9", named = { gen = true } },
 }, "gen zeta")[1] }, { "Kiwis", 2 })
 t.eq("never a part of a file's name, nor its letters scattered", { found("gener"), found("gen.c"), found("mn2cp") }, { {}, {}, {} })
+local languages = s.catalogue({
+    {
+        dir = "/py",
+        names = { ["main.py"] = true },
+        content = vim.json.encode({ task = { ["main.py"] = { name = "C. Plums", group = "Codeforces - Round 7", url = "https://x.test/7/C" } } }),
+    },
+    {
+        dir = "/cpp",
+        names = { ["main.cpp"] = true, ["gen.py"] = true },
+        content = vim.json.encode({ task = { ["main.cpp"] = { name = "A. Pears", group = "Codeforces - Round 7", url = "https://x.test/7/A" } } }),
+    },
+    {
+        dir = "/c",
+        names = { ["main.c"] = true },
+        content = vim.json.encode({ task = { ["main.c"] = { name = "B. Quinces", group = "Codeforces - Round 7", url = "https://x.test/7/B" } } }),
+    },
+    {
+        dir = "/happy",
+        names = { ["main.cpp"] = true },
+        content = vim.json.encode({ task = { ["main.cpp"] = { name = "D. Happy", group = "Codeforces - Round 7", url = "https://x.test/7/D" } } }),
+    },
+    {
+        dir = "/other/A",
+        names = { ["main.py"] = true },
+        content = vim.json.encode({ task = { ["main.py"] = { name = "A. Limes", group = "Judge - Judge Round 2", url = "https://x.test/2/A" } } }),
+    },
+    {
+        dir = "/other/B",
+        names = { ["main.cpp"] = true },
+        content = vim.json.encode({ task = { ["main.cpp"] = { name = "B. Mangoes", group = "Judge - Judge Round 2", url = "https://x.test/2/B" } } }),
+    },
+}, cfg)
+local function in_language(query)
+    local out = vim.tbl_map(function(i)
+        return languages[i].name
+    end, s.rank(languages, query))
+    table.sort(out)
+    return out
+end
+t.eq("a search finds a problem by an extension of its files, written with its dot", {
+    in_language(".py"),
+    in_language(".CPP"),
+    in_language(".py round 7"),
+}, {
+    { "A. Limes", "A. Pears", "C. Plums", "Codeforces - Round 7", "Judge Round 2" },
+    { "A. Pears", "B. Mangoes", "Codeforces - Round 7", "D. Happy", "Judge Round 2" },
+    { "A. Pears", "C. Plums", "Codeforces - Round 7" },
+})
+t.eq("and only those, its dot and letters never matched scattered over a name, a contest by its problems' files", {
+    in_language(".c"),
+    in_language(".c round"),
+    in_language(".py .cpp"),
+}, {
+    { "B. Quinces", "Codeforces - Round 7" },
+    { "B. Quinces", "Codeforces - Round 7" },
+    { "A. Pears", "Codeforces - Round 7", "Judge Round 2" },
+})
+t.eq("an extension without its dot is no file's, so a problem's letter still finds the problem", {
+    vim.iter(s.rank(languages, "round 7 c")):map(function(i)
+        return not languages[i].contest and languages[i].name or nil
+    end):next(),
+    in_language("cpp"),
+}, { "C. Plums", {} })
 
 local shown = s.panes_of(good, { "dp" }, function()
     return { "int main() {}" }
